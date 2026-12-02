@@ -49,4 +49,6 @@ jobs:
       - name: Compile LED demonstration for board
         env:
           BOARD_FQBN: ${{ matrix.board }}
-        run: arduino-cli compile --fqbn "$BOARD_FQBN" --libraries ./arduino ./arduino/GreenhouseController/examples/IndicatorDemo
+        run: |
+          arduino-cli compile --fqbn "$BOARD_FQBN" --libraries ./arduino ./arduino/GreenhouseController/examples/IndicatorDemo
+          arduino-cli compile --fqbn "$BOARD_FQBN" --libraries ./arduino ./arduino/GreenhouseController/examples/SafetyIndicatorDemo
