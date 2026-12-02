@@ -1,8 +1,8 @@
 # greenhouse-controller
 
-A deterministic greenhouse control **decision engine**, not a physical actuator driver. Given temperature, soil moisture percentage, previous fan/pump state and configurable thresholds, it returns new actuator commands. Separate on/off thresholds provide hysteresis to avoid rapid toggling. It rejects invalid or nonfinite readings. **Safety:** This software does not control real pumps, heaters or fans, and has no sensor fault recovery, emergency stop, watchdog or hardware interlock. Do not connect it to unattended physical equipment without independent safety controls.
+A deterministic greenhouse control **decision engine**, not a physical actuator driver. The Python implementation remains unchanged. The C++11 library provides temperature/soil-moisture hysteresis and rejects invalid or non-finite readings by returning both outputs OFF.
 
-## Run tests
+## Python tests
 
 Python 3.10+ with no third-party packages:
 
@@ -10,37 +10,38 @@ Python 3.10+ with no third-party packages:
 python -m unittest discover -s tests -v
 ```
 
-## Example
+## Arduino / ESP32 examples
 
-```python
-from greenhouse_controller import decide, State
-print(decide(31, 20, State()))
-```
+Install `arduino/GreenhouseController` as an Arduino library.
 
-GitHub Actions is configured to run tests for Python 3.10, 3.12 and 3.13. CI results must be checked separately.
+- `IndicatorDemo`: two potentiometers simulate temperature and moisture; LEDs are indicators only.
+- `SafetyIndicatorDemo`: adds a latched software safety supervisor, stale-sensor and loop-heartbeat timeouts, an emergency-stop input, and a separate manual reset.
 
-## Arduino / ESP32 C++ implementation
+Example pins:
 
-The existing Python decision engine is preserved. A separate C++11 core lives in
-`arduino/GreenhouseController/src/GreenhouseController.h` and applies the same
-temperature and moisture hysteresis logic. Invalid inputs fail both outputs OFF.
-The Arduino library includes an `IndicatorDemo` example. Two potentiometers
-simulate sensor values; GPIOs drive **LED indicators only**, never a fan or pump.
+| Signal | Arduino Uno | Classic ESP32 |
+|---|---:|---:|
+| Temperature potentiometer | A0 | GPIO34 |
+| Moisture potentiometer | A1 | GPIO35 |
+| Fan indicator LED | D8 | GPIO18 |
+| Pump indicator LED | D9 | GPIO19 |
+| Normally-closed E-stop contact to GND | D2 | GPIO25 |
+| Normally-open reset button to GND | D3 | GPIO26 |
 
-Install `arduino/GreenhouseController` as an Arduino library, select an Arduino Uno
-or ESP32 board, and open `File > Examples > GreenhouseController > IndicatorDemo`.
-On the Uno the two analog inputs are A0/A1 and LEDs use D8/D9. On a classic
-ESP32 development board, analog inputs use GPIO34/35 and LEDs GPIO18/19.
-Use current-limiting resistors and adjust pin mapping for other boards.
+Use current-limiting resistors for LEDs. The E-stop example uses `INPUT_PULLUP` and expects a **normally-closed contact to GND**: an open wire reads HIGH and trips the software latch. The reset input is a separate normally-open button to GND.
 
-### C++ host tests
+## Safety supervisor behavior
+
+`GreenhouseSafety.h` validates timeout configuration, sensor freshness, loop-heartbeat freshness, the upstream decision and the E-stop state. Any fault latches both outputs OFF. A healthy, explicit reset is required to clear the latch. Tick comparisons use unsigned subtraction and are safe across `millis()` rollover for timeouts below half the 32-bit range.
+
+The supervisor is **not a certified safety controller**. It runs inside the same MCU loop and cannot turn outputs off if the MCU hangs, power circuitry fails, a relay welds, or wiring bypasses the input. Use an independent hardware watchdog, normally-deenergized actuator drivers, fuses, physical overflow/dry-run protection, calibrated sensors and a hardwired safety circuit before any real actuator is connected. Both examples drive LEDs only.
+
+## Host C++ tests
+
 ```sh
-cmake -S . -B build
-cmake --build build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-GitHub Actions builds the C++ core with both GCC and Clang. **C++ host tests do not
-verify Arduino/ESP32 firmware compilation or real hardware.** Never connect an
-unattended fan or irrigation pump without independent hardware interlocks,
-sensor calibration and a watchdog. This is a teaching prototype.
+GitHub Actions runs GCC/Clang host tests and compiles both Arduino examples for Uno and classic ESP32. A successful host test does not prove board behavior or physical hardware safety.
